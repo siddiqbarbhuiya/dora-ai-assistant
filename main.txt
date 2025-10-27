@@ -1,0 +1,195 @@
+# import os
+# import shutil
+# import base64
+# from fastapi import FastAPI, File, UploadFile
+# from fastapi.responses import JSONResponse
+# from fastapi.middleware.cors import CORSMiddleware
+# from fastapi.staticfiles import StaticFiles
+# from dotenv import load_dotenv
+
+# # Import your custom modules
+# from speech_to_text import transcribe_with_groq
+# from ai_agent import ask_agent
+# from text_to_speech import text_to_speech_with_gtts
+
+# # Load environment variables from .env file
+# load_dotenv()
+
+# # Initialize FastAPI app
+# app = FastAPI()
+
+# # --- Middleware ---
+# # Configure CORS to allow the frontend to communicate with this backend
+# app.add_middleware(
+#     CORSMiddleware,
+#     allow_origins=["*"],  # Allows all origins
+#     allow_credentials=True,
+#     allow_methods=["*"],  # Allows all methods
+#     allow_headers=["*"],  # Allows all headers
+# )
+
+# # --- API Endpoint ---
+# @app.post("/interact")
+# async def interact(image: UploadFile = File(...), audio: UploadFile = File(...)):
+#     """
+#     This endpoint receives an image and an audio file, processes them,
+#     and returns the AI's response in both text and audio format.
+#     """
+#     try:
+#         # Define temporary file paths
+#         temp_image_path = "temp_image.png"
+#         temp_audio_path = "temp_audio.mp3"
+#         response_audio_path = "response_audio.mp3"
+
+#         # 1. Save uploaded files temporarily
+#         with open(temp_image_path, "wb") as buffer:
+#             shutil.copyfileobj(image.file, buffer)
+#         with open(temp_audio_path, "wb") as buffer:
+#             shutil.copyfileobj(audio.file, buffer)
+
+#         # 2. Process: Speech-to-Text
+#         user_question = transcribe_with_groq(temp_audio_path)
+#         if not user_question:
+#             return JSONResponse(status_code=400, content={"error": "Failed to transcribe audio."})
+
+#         # 3. Process: AI Agent (with vision)
+#         ai_response_text = ask_agent(user_query=user_question, image_path=temp_image_path)
+
+#         # 4. Process: Text-to-Speech
+#         text_to_speech_with_gtts(ai_response_text, response_audio_path)
+
+#         # 5. Prepare Response: Encode response audio to Base64
+#         with open(response_audio_path, "rb") as audio_file:
+#             base64_audio = base64.b64encode(audio_file.read()).decode('utf-8')
+        
+#         # 6. Clean up temporary files
+#         os.remove(temp_image_path)
+#         os.remove(temp_audio_path)
+#         os.remove(response_audio_path)
+
+#         # 7. Send back the results
+#         return JSONResponse(content={
+#             "user_question": user_question,
+#             "ai_response": ai_response_text,
+#             "audio_response": base64_audio
+#         })
+
+#     except Exception as e:
+#         print(f"An error occurred: {e}")
+#         return JSONResponse(status_code=500, content={"error": "An internal server error occurred."})
+
+# # --- Static Files ---
+# # Mount the 'static' directory to serve the index.html file
+# app.mount("/", StaticFiles(directory="static", html=True), name="static")
+
+
+
+# import os
+# import shutil
+# import base64
+# from fastapi import FastAPI, File, UploadFile
+# from fastapi.responses import JSONResponse
+# from fastapi.middleware.cors import CORSMiddleware
+# from fastapi.staticfiles import StaticFiles
+# from dotenv import load_dotenv
+
+# # Import your custom modules
+# from speech_to_text import transcribe_with_groq
+# from ai_agent import ask_agent
+# from text_to_speech import text_to_speech_with_gtts
+
+# # Load environment variables from .env file
+# load_dotenv()
+
+# # Initialize FastAPI app
+# app = FastAPI()
+
+# # --- Middleware ---
+# # FIXED: Configure CORS to allow requests from the HTML page
+# app.add_middleware(
+#     CORSMiddleware,
+#     allow_origins=["*"],  # Allows all origins - restrict in production
+#     allow_credentials=True,
+#     allow_methods=["*"],  # Allows all methods
+#     allow_headers=["*"],  # Allows all headers
+# )
+
+# # --- API Endpoint ---
+# @app.post("/interact")
+# async def interact(image: UploadFile = File(...), audio: UploadFile = File(...)):
+#     """
+#     This endpoint receives an image and an audio file, processes them,
+#     and returns the AI's response in both text and audio format.
+#     """
+#     try:
+#         print("📥 Received request at /interact endpoint")
+        
+#         # Define temporary file paths
+#         temp_image_path = "temp_image.png"
+#         temp_audio_path = "temp_audio.mp3"
+#         response_audio_path = "response_audio.mp3"
+
+#         # 1. Save uploaded files temporarily
+#         print("💾 Saving uploaded files...")
+#         with open(temp_image_path, "wb") as buffer:
+#             shutil.copyfileobj(image.file, buffer)
+#         with open(temp_audio_path, "wb") as buffer:
+#             shutil.copyfileobj(audio.file, buffer)
+#         print("✅ Files saved successfully")
+
+#         # 2. Process: Speech-to-Text
+#         print("🎤 Transcribing audio...")
+#         user_question = transcribe_with_groq(temp_audio_path)
+#         if not user_question:
+#             print("❌ Failed to transcribe audio")
+#             return JSONResponse(status_code=400, content={"error": "Failed to transcribe audio."})
+#         print(f"✅ Transcription: {user_question}")
+
+#         # 3. Process: AI Agent (with vision)
+#         print("🤖 Calling AI agent...")
+#         ai_response_text = ask_agent(user_query=user_question, image_path=temp_image_path)
+#         print(f"✅ AI Response: {ai_response_text}")
+
+#         # 4. Process: Text-to-Speech
+#         print("🔊 Generating speech...")
+#         text_to_speech_with_gtts(ai_response_text, response_audio_path)
+#         print("✅ Speech generated successfully")
+
+#         # 5. Prepare Response: Encode response audio to Base64
+#         with open(response_audio_path, "rb") as audio_file:
+#             base64_audio = base64.b64encode(audio_file.read()).decode('utf-8')
+        
+#         # 6. Clean up temporary files
+#         print("🧹 Cleaning up temporary files...")
+#         if os.path.exists(temp_image_path):
+#             os.remove(temp_image_path)
+#         if os.path.exists(temp_audio_path):
+#             os.remove(temp_audio_path)
+#         if os.path.exists(response_audio_path):
+#             os.remove(response_audio_path)
+#         print("✅ Cleanup complete")
+
+#         # 7. Send back the results
+#         print("📤 Sending response to client")
+#         return JSONResponse(content={
+#             "user_question": user_question,
+#             "ai_response": ai_response_text,
+#             "audio_response": base64_audio
+#         })
+
+#     except Exception as e:
+#         print(f"❌ An error occurred: {e}")
+#         import traceback
+#         traceback.print_exc()
+#         return JSONResponse(status_code=500, content={"error": f"An internal server error occurred: {str(e)}"})
+
+# # --- Static Files ---
+# # Mount the 'static' directory to serve the index.html file
+# app.mount("/", StaticFiles(directory="static", html=True), name="static")
+
+# # Run the server
+# if __name__ == "__main__":
+#     import uvicorn
+#     print("🚀 Starting server on http://127.0.0.1:8000")
+#     print("📁 Make sure 'static' folder exists with index.html inside")
+#     uvicorn.run(app, host="127.0.0.1", port=8000, reload=True)

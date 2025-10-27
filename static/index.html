@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Dora — AI Assistant</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+                Helvetica, Arial, sans-serif;
+            background-color: #f0f2f5;
+            margin: 0;
+            padding: 2rem;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        h1 {
+            color: #ff6f61;
+            font-size: 3em;
+            text-align: center;
+        }
+
+        .container {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 2rem;
+            width: 100%;
+            max-width: 1400px;
+        }
+
+        .column {
+            flex: 1;
+            min-width: 350px;
+            background: white;
+            border-radius: 12px;
+            padding: 1.5rem;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+        }
+
+        h2 {
+            color: #333;
+            border-bottom: 2px solid #ff6f61;
+            padding-bottom: 0.5rem;
+            margin-top: 0;
+        }
+
+        video {
+            width: 100%;
+            border-radius: 8px;
+            background-color: #222;
+        }
+
+        .controls,
+        .chat-controls {
+            display: flex;
+            gap: 1rem;
+            margin-top: 1rem;
+        }
+
+        button {
+            background-color: #ff6f61;
+            color: white;
+            border: none;
+            padding: 12px 20px;
+            border-radius: 8px;
+            font-size: 1rem;
+            font-weight: bold;
+            cursor: pointer;
+            transition: background-color 0.3s, transform 0.1s;
+        }
+
+        button:hover {
+            background-color: #e65a50;
+        }
+
+        button:active {
+            transform: scale(0.98);
+        }
+
+        button:disabled {
+            background-color: #ccc;
+            cursor: not-allowed;
+        }
+
+        .chat-box {
+            height: 400px;
+            overflow-y: auto;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            padding: 1rem;
+            background-color: #f9f9f9;
+        }
+
+        .message {
+            margin-bottom: 1rem;
+            padding: 0.8rem;
+            border-radius: 8px;
+            max-width: 80%;
+        }
+
+        .user-message {
+            background-color: #e1f5fe;
+            align-self: flex-end;
+            margin-left: auto;
+        }
+
+        .ai-message {
+            background-color: #fff3e0;
+            align-self: flex-start;
+        }
+
+        .spinner {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #ff6f61;
+            border-radius: 50%;
+            width: 20px;
+            height: 20px;
+            animation: spin 1s linear infinite;
+            display: none;
+            margin-left: 10px;
+        }
+
+        @keyframes spin {
+            0% {
+                transform: rotate(0deg);
+            }
+
+            100% {
+                transform: rotate(360deg);
+            }
+        }
+
+        .status {
+            margin-top: 1rem;
+            padding: 0.8rem;
+            background-color: #e3f2fd;
+            border-radius: 8px;
+            font-size: 0.9em;
+        }
+    </style>
+</head>
+
+<body>
+    <h1>👧🏼 Dora — Your Personal AI Assistant</h1>
+
+    <div class="container">
+        <div class="column">
+            <h2>Webcam Feed</h2>
+            <video id="webcam" autoplay muted playsinline></video>
+            <canvas id="canvas" style="display: none"></canvas>
+            <div class="controls">
+                <button id="startButton">Start Camera</button>
+                <button id="stopButton" disabled>Stop Camera</button>
+                <button id="askButton" disabled>🎤 Ask Dora</button>
+                <div id="spinner" class="spinner"></div>
+            </div>
+            <div id="status" class="status" style="display: none"></div>
+        </div>
+
+        <div class="column">
+            <h2>Conversation</h2>
+            <div id="chatBox" class="chat-box"></div>
+        </div>
+    </div>
+
+    <script>
+        // DOM Elements
+        const startButton = document.getElementById("startButton");
+        const stopButton = document.getElementById("stopButton");
+        const askButton = document.getElementById("askButton");
+        const webcamVideo = document.getElementById("webcam");
+        const canvas = document.getElementById("canvas");
+        const chatBox = document.getElementById("chatBox");
+        const spinner = document.getElementById("spinner");
+        const statusDiv = document.getElementById("status");
+
+        // State variables
+        let mediaStream = null;
+        let mediaRecorder = null;
+        let audioChunks = [];
+        let isAudioPlaying = false; // Add near top with other state variables
+
+        window.addEventListener("load", async () => {
+            try {
+                mediaStream = await navigator.mediaDevices.getUserMedia({
+                    video: true,
+                    audio: true,
+                });
+                webcamVideo.srcObject = mediaStream;
+                updateButtons(true);
+            } catch (err) {
+                console.warn("Could not auto-start camera:", err);
+            }
+        });
+
+        // --- Core Functions ---
+
+        function showStatus(message, type = "info") {
+            statusDiv.textContent = message;
+            statusDiv.style.display = "block";
+            statusDiv.style.backgroundColor =
+                type === "error" ? "#ffebee" : "#e3f2fd";
+            console.log(`[${type.toUpperCase()}] ${message}`);
+        }
+
+        function hideStatus() {
+            statusDiv.style.display = "none";
+        }
+
+        // 1. Start Camera and Microphone
+        startButton.onclick = async () => {
+            try {
+                showStatus("Requesting camera and microphone access...");
+                mediaStream = await navigator.mediaDevices.getUserMedia({
+                    video: { width: 640, height: 480 },
+                    audio: true,
+                });
+                webcamVideo.srcObject = mediaStream;
+                updateButtons(true);
+                showStatus("Camera and microphone ready!");
+                setTimeout(hideStatus, 2000);
+            } catch (error) {
+                console.error("Error accessing media devices:", error);
+                showStatus(
+                    "Could not access camera or microphone. Please check permissions.",
+                    "error"
+                );
+            }
+        };
+
+        // 2. Stop Camera and Microphone
+        stopButton.onclick = () => {
+            if (mediaStream) {
+                mediaStream.getTracks().forEach((track) => track.stop());
+                webcamVideo.srcObject = null;
+                mediaStream = null;
+                updateButtons(false);
+                showStatus("Camera stopped");
+                setTimeout(hideStatus, 2000);
+            }
+        };
+
+        // 3. Ask the AI Assistant
+        askButton.onclick = async () => {
+            if (!mediaStream) {
+                showStatus("Please start the camera first!", "error");
+                return;
+            }
+
+            setProcessingState(true);
+            showStatus("📸 Capturing image...");
+
+            try {
+                // Capture image from webcam
+                const imageBlob = await captureImage();
+
+                showStatus("🎤 Recording audio (4 seconds)...");
+
+                // Record audio for 4 seconds
+                const audioBlob = await recordAudio(4000);
+
+                showStatus("📤 Sending to server...");
+
+                // Once audio is recorded, send both to the server
+                await sendDataToServer(imageBlob, audioBlob);
+            } catch (error) {
+                console.error("Error in ask process:", error);
+                showStatus("Error: " + error.message, "error");
+                addMessageToChat(`Error: ${error.message}`, "ai-message");
+            } finally {
+                setProcessingState(false);
+            }
+        };
+
+        // --- Helper Functions ---
+
+        function captureImage() {
+            return new Promise((resolve, reject) => {
+                try {
+                    canvas.width = webcamVideo.videoWidth;
+                    canvas.height = webcamVideo.videoHeight;
+                    const context = canvas.getContext("2d");
+                    context.drawImage(webcamVideo, 0, 0, canvas.width, canvas.height);
+                    canvas.toBlob((blob) => {
+                        if (blob) {
+                            resolve(blob);
+                        } else {
+                            reject(new Error("Failed to capture image"));
+                        }
+                    }, "image/png");
+                } catch (error) {
+                    reject(error);
+                }
+            });
+        }
+
+        function recordAudio(duration) {
+            return new Promise((resolve, reject) => {
+                try {
+                    // 🎧 Extract only the audio track
+                    const audioTracks = mediaStream.getAudioTracks();
+                    if (!audioTracks.length) {
+                        return reject(new Error("No audio track found in media stream"));
+                    }
+
+                    const audioStream = new MediaStream(audioTracks); // ✅ audio-only
+
+                    const supportedTypes = [
+                        "audio/webm;codecs=opus",
+                        "audio/webm",
+                        "audio/mp4",
+                        "audio/ogg;codecs=opus",
+                        "audio/ogg",
+                    ];
+
+                    let selectedType =
+                        supportedTypes.find((type) =>
+                            MediaRecorder.isTypeSupported(type)
+                        ) || "";
+                    console.log("🎧 Using MIME type:", selectedType || "default");
+
+                    const options = selectedType ? { mimeType: selectedType } : {};
+                    mediaRecorder = new MediaRecorder(audioStream, options);
+                    audioChunks = [];
+
+                    mediaRecorder.ondataavailable = (event) => {
+                        if (event.data.size > 0) audioChunks.push(event.data);
+                    };
+
+                    mediaRecorder.onstop = () => {
+                        const audioBlob = new Blob(audioChunks, {
+                            type: selectedType || "audio/webm",
+                        });
+                        resolve(audioBlob);
+                    };
+
+                    mediaRecorder.onerror = (event) => {
+                        reject(
+                            new Error(
+                                "MediaRecorder error: " +
+                                (event.error?.message || event.error)
+                            )
+                        );
+                    };
+
+                    console.log("🎙️ Starting audio recording...");
+                    mediaRecorder.start();
+
+                    setTimeout(() => {
+                        if (mediaRecorder.state === "recording") {
+                            console.log("⏹️ Stopping audio recording...");
+                            mediaRecorder.stop();
+                        }
+                    }, duration);
+                } catch (error) {
+                    reject(error);
+                }
+            });
+        }
+
+        async function sendDataToServer(imageBlob, audioBlob) {
+            const formData = new FormData();
+            formData.append("file", audioBlob, "voice.webm");
+            // 1. Send audio to backend for transcription
+            let transcript = null;
+            try {
+                const audioRes = await fetch("/api/audio", {
+                    method: "POST",
+                    body: formData,
+                });
+                if (!audioRes.ok) throw new Error("Transcription failed");
+                const audioResult = await audioRes.json();
+                transcript = audioResult.transcript;
+            } catch (e) {
+                throw new Error("Speech-to-text failed: " + e.message);
+            }
+            if (!transcript) throw new Error("Speech recognition yielded nothing");
+            // 2. Send transcript (+image) to chat endpoint
+            const chatForm = new FormData();
+            if (imageBlob) chatForm.append("image", imageBlob, "capture.png");
+            chatForm.append("text", transcript);
+            try {
+                const chatRes = await fetch("/api/chat", {
+                    method: "POST",
+                    body: chatForm,
+                });
+                if (!chatRes.ok) {
+                    const errorData = await chatRes.json().catch(() => ({}));
+                    throw new Error(errorData.error || `Chat API error (status: ${chatRes.status})`);
+                }
+                const chatData = await chatRes.json();
+                handleServerResponse({
+                    user_question: transcript,
+                    ai_response: chatData.response,
+                    tts_audio_url: chatData.tts_audio_url,
+                });
+            } catch (e) {
+                throw e;
+            }
+        }
+
+        function handleServerResponse(data) {
+            hideStatus();
+            addMessageToChat(data.user_question, "user-message");
+            addMessageToChat(data.ai_response, "ai-message");
+            // Speak the AI response using browser TTS
+            speakText(data.ai_response);
+        }
+
+        function speakText(text) {
+            if (!('speechSynthesis' in window)) {
+                console.warn("Speech Synthesis not supported in this browser.");
+                return;
+            }
+            window.speechSynthesis.cancel(); // stop previous
+            // Asynchronously load voices for Chrome
+            function getVoiceAndSpeak() {
+                const voices = window.speechSynthesis.getVoices();
+                let voice = voices.find(v => v.lang.startsWith('en') && v.localService) ||
+                    voices.find(v => v.lang.startsWith('en')) || voices[0];
+                if (!voice) {
+                    console.warn("No speech synthesis voice found. Available:", voices);
+                    return;
+                }
+                const utterance = new SpeechSynthesisUtterance(text);
+                utterance.voice = voice;
+                utterance.rate = 1;
+                utterance.pitch = 1;
+                utterance.volume = 1;
+                console.log("TTS: speaking with voice:", voice.name, ", lang:", voice.lang);
+                window.speechSynthesis.speak(utterance);
+            }
+            // Chrome sometimes needs wait for voices
+            if (window.speechSynthesis.getVoices().length === 0) {
+                // Force load
+                window.speechSynthesis.onvoiceschanged = getVoiceAndSpeak;
+                window.speechSynthesis.getVoices();
+                setTimeout(getVoiceAndSpeak, 250); // fallback in case event doesn't fire
+            } else {
+                getVoiceAndSpeak();
+            }
+        }
+
+        function addMessageToChat(text, className) {
+            const messageElement = document.createElement("div");
+            messageElement.classList.add("message", className);
+            messageElement.textContent = text;
+            chatBox.appendChild(messageElement);
+            chatBox.scrollTop = chatBox.scrollHeight;
+        }
+
+        function updateButtons(isStreaming) {
+            startButton.disabled = isStreaming;
+            stopButton.disabled = !isStreaming;
+            askButton.disabled = !isStreaming;
+        }
+
+        function setProcessingState(isProcessing) {
+            askButton.disabled = isProcessing;
+            spinner.style.display = isProcessing ? "block" : "none";
+        }
+
+        // Auto-start camera on page load (optional)
+        window.addEventListener("load", () => {
+            console.log('Page loaded. Click "Start Camera" to begin.');
+        });
+    </script>
+</body>
+
+</html>
